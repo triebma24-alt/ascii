@@ -1,8 +1,48 @@
 # ASCII-Auge
 
-Ein detailliertes, animiertes menschliches Auge fürs Terminal, in reinem Python
-ohne zusätzliche Pakete. Es blinzelt, schaut umher, zittert leicht beim Fixieren
+Ein detailliertes, animiertes menschliches Auge fürs Terminal, geschrieben in Python. Es blinzelt, schaut umher, zittert leicht beim Fixieren
 und verändert die Pupille je nach Licht und Stimmung.
+
+Es gibt zwei Versionen:
+
+- **Claude-Auge** (`src/eye_claude/`): hochaufgelöst, mit dem Claude-Stern als Pupille,
+  auch als VS-Code-Extension mit eigenem Fenster. Benötigt numpy.
+- **Einfaches Auge** (`src/eye_anim/`): läuft in jedem Terminal, ohne zusätzliche Pakete.
+
+## Claude-Auge
+
+![Claude-Auge im eigenen Fenster](docs/claude-auge.png)
+
+### Als VS-Code-Extension
+
+```powershell
+code --install-extension extension/claude-auge.vsix
+```
+
+Danach in VS Code rechts unten auf **Claude-Auge** klicken oder `Strg+Alt+A` drücken.
+Das Auge öffnet sich in einem eigenen Fenster in passender Größe. Fehlt numpy, richtet
+die Extension es beim ersten Start in einer eigenen Umgebung ein.
+
+### Ohne VS Code
+
+```powershell
+python -m pip install -r requirements.txt
+python src/eye_claude/main.py --window
+```
+
+Ohne `--window` läuft es im aktuellen Terminal. Je mehr Zeichen hineinpassen, desto
+feiner wird das Bild; empfohlen sind 200 x 70. Tasten und Optionen sind dieselben wie
+beim einfachen Auge.
+
+### Extension neu bauen
+
+```powershell
+cd extension
+npm test
+npm run package
+```
+
+## Einfaches Auge
 
 ```text
                  .  ...........././...//.//====...===.===...........
@@ -33,7 +73,7 @@ und verändert die Pupille je nach Licht und Stimmung.
               . . ........:.::..::::::::::::::--::::--::::::::::.::....  .
 ```
 
-## Starten
+### Starten
 
 Benötigt wird Python 3.10 oder neuer.
 
@@ -82,6 +122,12 @@ python src/eye_anim/main.py --help
 | `src/eye_anim/states.py` | Bewegung: Stimmungen, Blinzeln, Blick, Pupillenreaktion |
 | `src/eye_anim/renderer.py` | Bildaufbau und Terminal-Ausgabe |
 | `src/eye_anim/main.py` | Argumente, Tastatur, FPS-Limiter, Hauptschleife |
+| `src/eye_claude/layers.py` | Rig-Daten des Claude-Auges: Haare, Iris- und Adertextur, Stern |
+| `src/eye_claude/shapes.py` | Umriss des Claude-Sterns und Formen der ASCII-Zeichen |
+| `src/eye_claude/renderer.py` | 2 x 4 Bildpunkte pro Zelle, Zeichenwahl nach Dichte und Form |
+| `src/eye_claude/window.py` | eigenes Fenster, Schrift und Größe unter Windows |
+| `src/eye_claude/main.py` | Start; Bewegung und Tastatur kommen aus `eye_anim` |
+| `extension/` | VS-Code-Extension |
 
 Gegen Flackern vergleicht der Renderer jedes Bild mit dem vorherigen und schreibt
 nur geänderte Zellen, gesammelt in einer einzigen Ausgabe. Gelöscht wird der
@@ -92,3 +138,10 @@ Bildschirm nur beim Start und wenn sich die Fenstergröße ändert.
 ```powershell
 python -m unittest discover -s tests
 ```
+
+Ohne numpy werden die Tests des Claude-Auges übersprungen.
+
+## Hinweis
+
+Das Claude-Logo ist eine Marke von Anthropic. Dies ist ein privates Projekt ohne
+Verbindung zu Anthropic. Der Umriss stammt aus [Simple Icons](https://simpleicons.org).

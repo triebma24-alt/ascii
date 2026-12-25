@@ -21,3 +21,7 @@ venv/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# VS-Code-Extension
+node_modules/
+extension/python/

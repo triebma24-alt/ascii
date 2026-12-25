@@ -1,0 +1,52 @@
+{
+  "name": "claude-auge",
+  "displayName": "Claude-Auge",
+  "description": "Öffnet ein animiertes, hochaufgelöstes ASCII-Auge mit dem Claude-Stern als Pupille in einem eigenen Fenster.",
+  "version": "1.0.0",
+  "publisher": "triebma24-alt",
+  "private": true,
+  "repository": { "type": "git", "url": "https://github.com/triebma24-alt/ascii.git" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "files": ["extension.js", "README.md", "python/**"],
+  "contributes": {
+    "commands": [
+      { "command": "claudeAuge.open", "title": "In eigenem Fenster öffnen", "category": "Claude-Auge" }
+    ],
+    "keybindings": [
+      { "command": "claudeAuge.open", "key": "ctrl+alt+a", "mac": "cmd+alt+a" }
+    ],
+    "configuration": {
+      "title": "Claude-Auge",
+      "properties": {
+        "claudeAuge.mood": {
+          "type": "string", "enum": ["ruhig", "wachsam", "müde", "neugierig"], "default": "ruhig",
+          "description": "Stimmung beim Start."
+        },
+        "claudeAuge.iris": {
+          "type": "string", "enum": ["blau", "grün", "braun", "grau"], "default": "blau",
+          "description": "Irisfarbe beim Start."
+        },
+        "claudeAuge.charset": {
+          "type": "string", "enum": ["ascii", "blocks"], "default": "ascii",
+          "description": "ASCII-Zeichen oder Blockzeichen."
+        },
+        "claudeAuge.fps": {
+          "type": "number", "default": 30, "minimum": 1, "maximum": 120, "description": "Bildrate."
+        },
+        "claudeAuge.pythonPath": {
+          "type": "string", "default": "", "scope": "machine",
+          "description": "Pfad zu Python 3.10 oder neuer. Leer: automatisch suchen."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "node scripts/bundle.js",
+    "test": "node --test test/unit.test.js",
+    "package": "npx --yes @vscode/vsce@4.1.1 package --skip-license --out claude-auge.vsix"
+  }
+}
