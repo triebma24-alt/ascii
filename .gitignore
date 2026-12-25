@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Virtuelle Umgebungen
+.venv/
+venv/
+
+# IDE-Reste
+.vscode/
+.vs/
+.idea/
+*.suo
+*.user
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
+desktop.ini
