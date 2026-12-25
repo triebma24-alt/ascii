@@ -10,7 +10,7 @@ function load(answers, settings = {}) {
   const calls = [];
   const errors = [];
   const commands = {};
-  const values = { mood: 'müde', iris: 'grün', charset: 'ascii', fps: 30, pythonPath: '', ...settings };
+  const values = { mood: 'müde', iris: 'grün', charset: 'ascii', fps: 30, followMouse: true, pythonPath: '', ...settings };
   const vscode = {
     ProgressLocation: { Notification: 1 }, StatusBarAlignment: { Right: 2 }, TerminalLocation: { Editor: 2 },
     commands: {
@@ -70,6 +70,12 @@ test('richtet numpy in eigener Umgebung ein', windows, async () => {
   assert.ok(calls.some((call) => call.includes('-m venv')));
   assert.ok(calls.some((call) => call.includes('pip install') && call.includes('requirements.txt')));
   assert.match(calls.at(-1), /claude-auge-test.*python\.exe .*--window$/);
+});
+
+test('schaltet die Mausverfolgung auf Wunsch ab', windows, async () => {
+  const { calls, open } = load(() => true, { followMouse: false });
+  await open();
+  assert.match(calls.at(-1), /--fps 30 --no-mouse --window$/);
 });
 
 test('meldet fehlendes Python verständlich', async () => {

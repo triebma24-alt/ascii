@@ -46,7 +46,7 @@ class CellFrame:
     def height(self) -> int:
         return self.chars.shape[0]
 
-    def text(self, x: int, y: int, text: str, color: int = 0x909090) -> None:
+    def text(self, x: int, y: int, text: str, color: int = 0x5C5C5C) -> None:
         text = text[: max(0, self.width - x)]
         if text and 0 <= y < self.height:
             self.chars[y, x:x + len(text)] = [ord(c) for c in text]
@@ -121,6 +121,7 @@ class DetailRasterizer:
             for h in (rig.upper_lashes, rig.lower_lashes)
         }
         self.brow_y = np.array([rig.brow_curve(x) for x in rig.brow.x]) + rig.brow.offset
+        self.hair_color = _rgb(rig.colors.hair) * rig.lighting.hair
         self._prepare_skin()
         self._prepare_glyphs()
         self._brow_cache: tuple[int, tuple] | None = None
@@ -155,8 +156,14 @@ class DetailRasterizer:
         self.skin_tint[:] = _rgb(colors.skin)
         _blend(self.skin_tint, colors.flush, np.clip(flush, 0, 1))
         self.skin_light = light
-        edge = 1 - np.abs(u / 1.40) ** 5 - np.abs((v + 0.215) / 1.0) ** 7
-        self.vignette = _step(edge, 0.0, 0.45)
+        # Lichtschein ums Auge: Die Haut läuft ohne sichtbare Kante ins Schwarze aus.
+        scene = self.rig.lighting
+        distance = (u / scene.reach[0]) ** 2 + ((v + 0.06) / scene.reach[1]) ** 2
+        border = _step(1.36 - np.abs(u), 0.0, 0.35)
+        border = border * _step(v, -1.15, -0.85) * (1 - _step(v, 0.45, 0.72))
+        self.skin_glow = scene.skin * np.exp(-0.75 * distance) * border
+        gray = self.skin_tint.mean(0, keepdims=True)
+        self.skin_tint = gray + (self.skin_tint - gray) * scene.skin_color
 
     def _prepare_glyphs(self) -> None:
         self.codes = np.array([ord(c) for c in GLYPH_SHAPES], np.int32)
@@ -216,14 +223,13 @@ class DetailRasterizer:
         return slice(int(r0), int(r1)), slice(int(c0), int(c1))
 
     def _finish(self, image: Array, box: tuple[slice, slice]) -> None:
-        """Wimpern über alles legen und zum Bildrand hin abblenden."""
+        """Wimpern über alles legen."""
         alpha, tone = self._lash_mask
         used = np.flatnonzero(alpha[box].any(1))
         if len(used):
             rows = slice(used[0], used[-1] + 1)
             alpha, tone = alpha[box][rows], tone[box][rows]
-            _blend_to(image[:, rows], _rgb(self.rig.colors.hair) * tone, alpha)
-        image *= self.vignette[box]
+            _blend_to(image[:, rows], self.hair_color * tone, alpha)
 
     def _lid_edges(self, upper: Array, lower: Array, pose: Pose) -> tuple[Array, Array]:
         meet = upper + (lower - upper) * self.rig.lid.meet
@@ -255,6 +261,7 @@ class DetailRasterizer:
 
         image = self.skin_tint * np.clip(light, 0.05, 1.1)
         self._draw_brow(image, pose)
+        image *= self.skin_glow
         return image
 
     def _draw_eyeball(self, box: Array, pose: Pose, up: Array, low: Array) -> None:
@@ -284,7 +291,11 @@ class DetailRasterizer:
         end = -0.83 + 0.03 * np.sin(v * 24)
         _blend(ball, colors.caruncle, 1 - _step(u - end, -0.02, 0.05))
         light = light + (u < end) * (0.10 + 0.22 * bump)
-        ball *= light
+        # Schlagschatten von Oberlid und Wimpern. Die Iris bekommt davon nur wenig ab,
+        # damit ihre Farbe voll erhalten bleibt.
+        depth = v - up
+        shade = _step(depth + 0.05 * np.sin(u * 70 + 2 * np.sin(u * 23)), -0.02, 0.20)
+        ball *= light * (0.34 + 0.66 * shade) * rig.lighting.sclera
 
         # Iris und Reflexe liegen in einem kleinen Teilbild: nur dort rechnen.
         reach = rig.iris_radius * 1.2
@@ -294,15 +305,10 @@ class DetailRasterizer:
         )
         dx, dy = dx[:, near[1]], dy[near[0]]
         r = np.sqrt(dx * dx + dy * dy) / rig.iris_radius
-        self._draw_iris(ball[:, near[0], near[1]], dx, dy, r, pose)
-
-        # Schlagschatten von Oberlid und Wimpern, dann feuchte Reflexe.
-        depth = v - up
-        streaks = 0.05 * np.sin(u * 70 + 2 * np.sin(u * 23))
-        ball *= (0.34 + 0.66 * _step(depth + streaks, -0.02, 0.20))
+        self._draw_iris(ball[:, near[0], near[1]], dx, dy, r, shade[near], pose)
         self._draw_reflections(ball[:, near[0], near[1]], u[:, near[1]], v[near[0]], pose)
         film = _gauss(v - low + 0.018, 0.010) * (0.35 + 0.65 * (np.sin(u * 31) > 0.2))
-        _blend(ball, (1.0, 0.98, 0.95), 0.55 * film * _step(low - up, 0.05, 0.15))
+        _blend(ball, (0.62, 0.66, 0.72), 0.45 * film * _step(low - up, 0.05, 0.15))
 
         _blend_to(box, ball, _step(depth, 0.0, 1.5 * px) * _step(low - v, 0.0, 1.5 * px))
 
@@ -310,11 +316,13 @@ class DetailRasterizer:
         rim = _step(v - low, -px, px) * (1 - _step(v - low, 0.026, 0.044))
         rim = rim * _step(u, -1.0, -0.86) * (1 - _step(u, 0.9, 1.0))
         rim = rim * (1 - 0.6 * min(1.0, max(0.0, pose.upper_lid)))
-        _blend(box, colors.waterline, 0.85 * rim)
+        _blend(box, _rgb(colors.waterline) * rig.lighting.waterline, 0.85 * rim)
         liner = _gauss(depth + 0.004, 0.017) * _step(u, -0.95, -0.6)
-        _blend(box, colors.hair, 0.92 * liner)
+        _blend(box, self.hair_color, 0.92 * liner)
 
-    def _draw_iris(self, ball: Array, dx: Array, dy: Array, r: Array, pose: Pose) -> None:
+    def _draw_iris(
+        self, ball: Array, dx: Array, dy: Array, r: Array, shade: Array, pose: Pose
+    ) -> None:
         rig, colors = self.rig, self.rig.colors
         _blend(ball, colors.limbus, 0.55 * _gauss(r - 1.0, 0.075))
         size = rig.star_size[0] + (rig.star_size[1] - rig.star_size[0]) * pose.pupil
@@ -327,10 +335,10 @@ class DetailRasterizer:
         outer, middle, inner = self.iris_colors
         tint = middle + (outer - middle) * _step(t, 0.45, 1.0)
         tint += (inner - tint) * rig.iris_warm[ti, tj]
-        light = rig.iris_light[ti, tj] * 1.12
+        light = rig.iris_light[ti, tj] * rig.lighting.iris * (0.72 + 0.28 * shade)
         # Licht fällt von links oben ein und sammelt sich gegenüber.
-        light = light * (1.0 + 0.55 * (dx * 0.5 + dy) / rig.iris_radius)
-        light = light * (1 - 0.72 * _step(r, 0.84, 1.0)) * (0.45 + 0.55 * _step(t, 0.0, 0.12))
+        light = light * (1.0 + 0.40 * (dx * 0.5 + dy) / rig.iris_radius)
+        light = light * (1 - 0.72 * _step(r, 0.86, 1.0)) * (0.45 + 0.55 * _step(t, 0.0, 0.12))
         _blend_to(ball, tint * light, 1 - _step(r, 0.965, 1.02))
 
         # Die Pupille: Claude-Stern in Koralle, dunkel hinterlegt.
@@ -449,10 +457,12 @@ class DetailRasterizer:
         best = np.argmax(np.hstack([form, level]) @ self.glyphs - self.glyph_bias, axis=1)
         chars = self.codes[best].reshape(h, w)
         level = level.reshape(h, w)
+        # Feste Streuung vor dem Runden: dunkle Verläufe bleiben weich statt streifig.
+        color = np.maximum(color + grain.mean(1).reshape(h, w) * 0.06 * _step(color.max(0), 0, 0.04), 0)
         ink = color * np.minimum(1.75, 1 / np.maximum(color.max(0), 0.05))
         fg = _pack(ink * (0.35 + 0.65 * _step(level, 0.0, 0.5)))
         bg = _pack(color * 0.5)
-        chars = np.where(level < 0.012, 32, chars)
+        chars = np.where(level < 0.010, 32, chars)
         return CellFrame(chars, np.where(chars == 32, 0, fg), bg)
 
 
@@ -462,7 +472,7 @@ def _blend_to(image: Array, other: Array, alpha: Array) -> None:
 
 def _pack(color: Array) -> Array:
     """0..1-Farben in 0xRRGGBB, grob gestuft, damit der Diff klein bleibt."""
-    c = (np.clip(color, 0, 1) * 255).astype(np.int32) & 0xF8
+    c = (np.clip(color, 0, 1) * 255).astype(np.int32) & 0xFC
     return c[0] << 16 | c[1] << 8 | c[2]
 
 
@@ -475,7 +485,9 @@ class CellTerminal(TerminalRenderer):
         out: list[str] = []
         front = self.front
         if front is None or front.chars.shape != frame.chars.shape:
-            out.append("\x1b[0m\x1b[2J")  # nur beim Start und bei neuer Fenstergröße
+            # Nur beim Start und bei neuer Fenstergröße. In Farbe ganz schwarz füllen,
+            # damit auch der Rand zum auslaufenden Bild passt.
+            out.append("\x1b[0m\x1b[48;2;0;0;0m\x1b[2J" if self.color else "\x1b[0m\x1b[2J")
             front = CellFrame.blank(frame.width, frame.height)
         changed = frame.chars != front.chars
         if self.color:
@@ -492,10 +504,7 @@ class CellTerminal(TerminalRenderer):
                     if self.color:
                         if bgs[k] != bg:
                             bg = bgs[k]
-                            out.append(
-                                f"\x1b[48;2;{bg >> 16};{bg >> 8 & 255};{bg & 255}m" if bg
-                                else "\x1b[49m"
-                            )
+                            out.append(f"\x1b[48;2;{bg >> 16};{bg >> 8 & 255};{bg & 255}m")
                         if fgs[k] != fg and chars[k] != 32:
                             fg = fgs[k]
                             out.append(f"\x1b[38;2;{fg >> 16};{fg >> 8 & 255};{fg & 255}m")

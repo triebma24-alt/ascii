@@ -132,6 +132,11 @@ class Animator:
         self._target = (x, y)
         self._next_gaze = self.time + MANUAL_HOLD
 
+    def look_at(self, x: float, y: float) -> None:
+        """Setzt das Blickziel direkt, z. B. auf den Mauszeiger; hält es kurz fest."""
+        self._target = (clamp(x, -1.0, 1.0), clamp(y, -1.0, 1.0))
+        self._next_gaze = max(self._next_gaze, self.time + 0.5)
+
     def center(self) -> None:
         self._target = (0.0, 0.0)
         self._next_gaze = self.time + MANUAL_HOLD

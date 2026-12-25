@@ -64,6 +64,7 @@ function animationArgs(config) {
   return [
     '--mood', config.get('mood'), '--iris', config.get('iris'),
     '--charset', config.get('charset'), '--fps', String(config.get('fps')),
+    ...(config.get('followMouse') ? [] : ['--no-mouse']),
   ];
 }
 

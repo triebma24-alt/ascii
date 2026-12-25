@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+Rect = tuple[int, int, int, int]
+
 COLUMNS = 200
 FONT_HEIGHTS = (20, 18, 16, 14, 12, 10, 8, 6)
 TITLE = "Claude-Auge"
@@ -65,6 +67,34 @@ if os.name == "nt":
     def _open(name: str) -> int:
         # Lesen + Schreiben, gemeinsam genutzt, vorhandenes Gerät.
         return _k32.CreateFileW(name, 0xC0000000, 3, None, 3, 0, None)
+
+
+def gaze_toward(cursor: tuple[int, int], eye: Rect) -> tuple[float, float]:
+    """Blickrichtung (-1..1) vom Auge im Rechteck `eye` zum Mauszeiger.
+
+    Nah am Auge folgt der Blick fein, weit entfernt läuft er sanft gegen den Rand.
+    """
+    left, top, right, bottom = eye
+    reach = max(1.0, (right - left) * 0.26)
+    x = (cursor[0] - (left + right) / 2) / reach
+    y = (cursor[1] - (top + bottom) / 2) / reach
+    norm = (1 + x * x + y * y) ** 0.5
+    return x / norm, y / norm
+
+
+def cursor_gaze() -> tuple[float, float] | None:
+    """Blickrichtung zum Mauszeiger auf dem ganzen Bildschirm (nur Windows)."""
+    if os.name != "nt":
+        return None
+    point, rect = wintypes.POINT(), wintypes.RECT()
+    if not _u32.GetCursorPos(ctypes.byref(point)):
+        return None  # z. B. bei gesperrtem Bildschirm
+    hwnd = wintypes.HWND(_k32.GetConsoleWindow())
+    if not (_u32.IsWindowVisible(hwnd) and _u32.GetWindowRect(hwnd, ctypes.byref(rect))
+            and rect.right > rect.left):
+        # Terminal ohne eigenes Konsolenfenster: Bildschirmmitte als Bezugspunkt.
+        rect = wintypes.RECT(0, 0, _u32.GetSystemMetrics(0), _u32.GetSystemMetrics(1))
+    return gaze_toward((point.x, point.y), (rect.left, rect.top, rect.right, rect.bottom))
 
 
 def font_aspect() -> float | None:

@@ -17,6 +17,7 @@ from eye_claude.layers import IRIS_COLORS, build_detail_eye
 from eye_claude.main import DetailApp, main, parse_args
 from eye_claude.renderer import CHARSETS, CellTerminal, DetailRasterizer
 from eye_claude.shapes import CLAUDE_STAR, GLYPH_SHAPES
+from eye_claude.window import gaze_toward
 from test_smoke import TOKEN
 
 RIG = build_detail_eye()
@@ -60,6 +61,62 @@ class DetailRenderTest(unittest.TestCase):
         again = raster.render(Pose())
         for name in ("chars", "fg", "bg"):
             self.assertTrue(np.array_equal(getattr(first, name), getattr(again, name)))
+
+
+class DarkLookTest(unittest.TestCase):
+    def setUp(self):
+        self.image = DetailRasterizer(RIG, 200, 68).render(Pose())
+
+    def light(self, rows, cols):
+        bg = self.image.bg[rows, cols]
+        return np.maximum(np.maximum(bg >> 16, bg >> 8 & 255), bg & 255) / 255
+
+    def test_skin_fades_into_black(self):
+        everything = slice(None)
+        for rows, cols in ((0, everything), (-1, everything), (everything, 0), (everything, -1)):
+            self.assertEqual(self.light(rows, cols).max(), 0)
+            self.assertEqual(set(np.atleast_1d(self.image.chars[rows, cols])), {32})
+        # Nirgends eine harte Kante: Nachbarzellen im Randbereich ähneln sich.
+        self.assertLess(np.abs(np.diff(self.light(slice(None), slice(0, 24)), axis=1)).max(), 0.05)
+
+    def test_iris_outshines_skin(self):
+        skin = self.light(slice(58, 64), slice(60, 140)).mean()
+        iris = np.percentile(self.light(slice(30, 52), slice(74, 130)), 90)
+        self.assertLess(skin, 0.12)
+        self.assertGreater(iris, 0.35)
+
+
+class MouseTest(unittest.TestCase):
+    RECT = (1000, 500, 2000, 1200)
+
+    def test_direction(self):
+        self.assertEqual(gaze_toward((1500, 850), self.RECT), (0, 0))
+        x, y = gaze_toward((0, 0), self.RECT)
+        self.assertTrue(-1 < x < -0.6 and -1 < y < -0.3)
+        near, far = (gaze_toward((1500 + d, 850), self.RECT)[0] for d in (100, 3000))
+        self.assertTrue(0.2 < near < 0.6 and 0.98 < far < 1)
+
+    def test_app_follows_until_switched_off(self):
+        app = DetailApp(parse_args(["--size", "60x20", "--seed", "1"]))
+
+        def settle(cursor, frames=40):
+            app.cursor = lambda: cursor
+            for _ in range(frames):
+                app.frame(1 / 30)
+            return app.pose.gaze_x
+
+        self.assertGreater(settle((0.9, 0)), 0.8)
+        self.assertLess(settle((-0.9, 0)), -0.8)
+        for _ in range(4):
+            app.handle("right")
+        self.assertGreater(settle((-0.9, 0)), 0.8)  # Taste hat kurz Vorrang
+        self.assertLess(settle((-0.9, 0), 90), -0.8)
+        app.handle("f")
+        app.handle("0")
+        self.assertLess(abs(settle((-0.9, 0))), 0.1)
+        app.cursor = lambda: None  # kein Mauszeiger verfügbar
+        app.handle("f")
+        app.frame(1 / 30)
 
 
 class StarPupilTest(unittest.TestCase):
@@ -119,8 +176,6 @@ class DetailTerminalTest(unittest.TestCase):
                     parts = [int(v) for v in args.split(";")]
                     if parts[0] == 0:
                         ink = paper = 0
-                    elif parts[0] == 49:
-                        paper = 0
                     else:
                         value = parts[2] << 16 | parts[3] << 8 | parts[4]
                         ink, paper = (value, paper) if parts[0] == 38 else (ink, value)

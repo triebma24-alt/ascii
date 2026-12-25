@@ -13,6 +13,11 @@ Es gibt zwei Versionen:
 
 ![Claude-Auge im eigenen Fenster](docs/claude-auge.png)
 
+Die Szene ist dunkel und läuft ins Schwarze aus, nur Iris und Stern leuchten in voller
+Farbe. Unter Windows folgt das Auge dem Mauszeiger auf dem ganzen Bildschirm; `f` oder
+`--no-mouse` schaltet das ab. Die Helligkeiten stehen in `Lighting` in
+`src/eye_claude/layers.py`.
+
 ### Als VS-Code-Extension
 
 ```powershell
@@ -31,8 +36,8 @@ python src/eye_claude/main.py --window
 ```
 
 Ohne `--window` läuft es im aktuellen Terminal. Je mehr Zeichen hineinpassen, desto
-feiner wird das Bild; empfohlen sind 200 x 70. Tasten und Optionen sind dieselben wie
-beim einfachen Auge.
+feiner wird das Bild; empfohlen sind 200 x 70. Die übrigen Tasten und Optionen sind
+dieselben wie beim einfachen Auge.
 
 ### Extension neu bauen
 

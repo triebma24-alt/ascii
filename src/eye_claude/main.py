@@ -12,7 +12,7 @@ if __package__ in (None, ""):  # Direktstart: python src/eye_claude/main.py
     sys.path[0] = str(Path(__file__).resolve().parents[1])
 
 from eye_anim.main import App, _fps, _size, enable_windows_ansi, run
-from eye_anim.states import MOODS, Animator, Pose
+from eye_anim.states import MANUAL_HOLD, MOODS, Animator, Pose
 
 try:
     import numpy  # noqa: F401
@@ -24,7 +24,7 @@ from eye_claude.layers import IRIS_COLORS, VIEW, build_detail_eye
 from eye_claude.renderer import (
     CHARSETS, MIN_HEIGHT, MIN_WIDTH, CellFrame, CellTerminal, DetailRasterizer,
 )
-from eye_claude.window import font_aspect, open_window, prepare_window
+from eye_claude.window import cursor_gaze, font_aspect, open_window, prepare_window
 
 MAX_WIDTH, MAX_HEIGHT = 240, 84  # begrenzt die Rechenzeit in riesigen Fenstern
 VIEW_RATIO = (VIEW[3] - VIEW[1]) / (VIEW[2] - VIEW[0])
@@ -42,9 +42,31 @@ class DetailApp(App):
         self.paused, self.running = False, True
         self.pose = Pose()
         self._raster: DetailRasterizer | None = None
+        self.follow = not args.no_mouse
+        self.cursor = cursor_gaze
+        self._manual_until = 0.0
+
+    def handle(self, key: str) -> None:
+        if key == "f":
+            self.follow = not self.follow
+            return
+        super().handle(key)
+        if key in self.LOOK or key == "0":
+            # Pfeiltasten haben kurz Vorrang, danach folgt der Blick wieder der Maus.
+            self._manual_until = self.animator.time + MANUAL_HOLD
+
+    def _follow_cursor(self) -> None:
+        if self.follow and self.animator.time >= self._manual_until:
+            gaze = self.cursor()
+            if gaze is not None:
+                self.animator.look_at(*gaze)
+
+    def _status(self) -> str:
+        return f"{super()._status()}  f Maus {'an' if self.follow else 'aus'}"
 
     def frame(self, dt: float) -> CellFrame:
         if not self.paused:
+            self._follow_cursor()
             self.pose = self.animator.update(dt)
         width, height = self.fixed_size or shutil.get_terminal_size((160, 55))
         eye_w, eye_h = min(width, MAX_WIDTH), min(height - 1, MAX_HEIGHT)
@@ -76,6 +98,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--size", type=_size, help="feste Größe, z. B. 200x68")
     parser.add_argument("--duration", type=float, help="nach so vielen Sekunden beenden")
     parser.add_argument("--seed", type=int, help="Zufallsstart für wiederholbare Abläufe")
+    parser.add_argument("--no-mouse", action="store_true", help="dem Mauszeiger nicht folgen")
     parser.add_argument("--no-color", action="store_true", help="ohne Farbe (auch: NO_COLOR)")
     parser.add_argument("--snapshot", action="store_true", help="ein Einzelbild als Text ausgeben")
     return parser.parse_args(argv)

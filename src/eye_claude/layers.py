@@ -36,6 +36,19 @@ class Colors:
     star_core: RGB = (1.0, 0.70, 0.55)
 
 
+@dataclass(frozen=True)
+class Lighting:
+    """Dunkle Szene: Nur Iris und Stern leuchten, alles andere liegt im Schatten."""
+
+    skin: float = 0.92  # Helligkeit der Haut direkt am Auge
+    skin_color: float = 0.85  # Farbsättigung der Haut
+    reach: tuple[float, float] = (0.98, 0.70)  # Ausdehnung des Lichtscheins (x, y)
+    sclera: float = 0.42
+    waterline: float = 0.42
+    hair: float = 0.30
+    iris: float = 1.35
+
+
 # Name: Außenring, Mitte, Krause um die Pupille
 IRIS_COLORS: dict[str, tuple[RGB, RGB, RGB]] = {
     "blau": ((0.10, 0.27, 0.50), (0.32, 0.62, 0.86), (0.80, 0.80, 0.58)),
@@ -75,6 +88,7 @@ class DetailRig:
     star: Array  # weiche Maske des Claude-Sterns [y, x], deckt -1..1 ab
     star_size: tuple[float, float]  # Anteil am Irisradius: eng, weit
     colors: Colors
+    lighting: Lighting
 
 
 def _ring_noise(rng: np.random.Generator, knots: int, samples: int) -> Array:
@@ -239,4 +253,5 @@ def build_detail_eye(seed: int = 11) -> DetailRig:
         star=_star_mask(),
         star_size=(0.36, 0.66),
         colors=Colors(),
+        lighting=Lighting(),
     )
