@@ -1,4 +1,59 @@
-# ASCII-Auge
+# ASCII-Auge und Koi-Teich
+
+Animierte ASCII-Bilder fürs Terminal, geschrieben in Python: ein [Koi-Teich](#koi-teich)
+und ein [Auge](#das-auge) in zwei Versionen.
+
+## Koi-Teich
+
+![Koi-Teich im eigenen Fenster](docs/koi-teich.png)
+
+Ein kleiner Gartenteich von oben (`src/koi_teich/`, benötigt numpy). Darin schwimmen Kois in
+sechs Farbschlägen (Kohaku, Showa, Ogon, Tancho, Asagi, Sanke), Goldfische,
+Schleierschwänze, ein Wels am Grund und ein Schwarm Elritzen. Jeder Fisch bekommt beim Start
+sein eigenes Muster. Unter Windows kommen die Kois zum Mauszeiger, und ein Klick
+ins Wasser wirft Futter.
+
+Als VS-Code-Extension:
+
+```powershell
+code --install-extension extension-teich/koi-teich.vsix
+```
+
+Danach rechts unten auf **Koi-Teich** klicken oder `Strg+Alt+T` drücken. Fehlt numpy, richtet
+die Extension es beim ersten Start selbst ein. Ohne VS Code:
+
+```powershell
+python -m pip install -r requirements.txt
+python src/koi_teich/main.py --window
+```
+
+| Taste | Wirkung |
+| --- | --- |
+| Mausklick / `f` | Futter an der Maus / irgendwo |
+| Leertaste | aufs Wasser klopfen, die Fische schießen davon |
+| `+` / `-` | mehr / weniger Kois (1 bis 14) |
+| `r` | Regen |
+| `t` | Tageszeit: Tag, Abend, Nacht mit Glühwürmchen |
+| `m` | Maus beachten an/aus |
+| `b` | ASCII- oder Blockzeichen |
+| `p` | Pause |
+| `q`, `Esc` oder `Strg+C` | beenden |
+
+Dieselben Einstellungen gibt es beim Start, zum Beispiel
+`--light nacht --koi 10 --rain`; alle zeigt `--help`.
+
+| Datei | Aufgabe |
+| --- | --- |
+| `src/koi_teich/fish.py` | Fischarten: Maße, Verhalten, gemalte Haut |
+| `src/koi_teich/pond.py` | Teichform, Schwimmen, Schwarm, Futter, Wellenringe |
+| `src/koi_teich/renderer.py` | Bildaufbau und Zeichenwahl |
+| `src/koi_teich/window.py` | eigenes Fenster, Maus, Ausgabe im Hintergrund |
+| `src/koi_teich/main.py` | Argumente, Tasten, Start |
+| `extension-teich/` | VS-Code-Extension, neu bauen mit `npm test` und `npm run package` |
+
+Tastatur, Hauptschleife, Zeichenformen und Konsolenausgabe nutzt der Teich aus dem Auge mit.
+
+## Das Auge
 
 Ein detailliertes, animiertes menschliches Auge fürs Terminal, geschrieben in Python. Es blinzelt, schaut umher, zittert leicht beim Fixieren
 und verändert die Pupille je nach Licht und Stimmung.
@@ -155,7 +210,7 @@ Bildschirm nur beim Start und wenn sich die Fenstergröße ändert.
 python -m unittest discover -s tests
 ```
 
-Ohne numpy werden die Tests des Claude-Auges übersprungen.
+Ohne numpy werden die Tests des Claude-Auges und des Teichs übersprungen.
 
 ## Hinweis
 

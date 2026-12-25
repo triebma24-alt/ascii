@@ -1,0 +1,105 @@
+{
+  "name": "koi-teich",
+  "displayName": "Koi-Teich",
+  "description": "Öffnet einen animierten ASCII-Teich mit Kois, Goldfischen, Wels und Elritzen in einem eigenen Fenster.",
+  "version": "1.0.0",
+  "publisher": "triebma24-alt",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/triebma24-alt/ascii.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "files": [
+    "extension.js",
+    "README.md",
+    "python/**"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "koiTeich.open",
+        "title": "In eigenem Fenster öffnen",
+        "category": "Koi-Teich"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "koiTeich.open",
+        "key": "ctrl+alt+t",
+        "mac": "cmd+alt+t"
+      }
+    ],
+    "configuration": {
+      "title": "Koi-Teich",
+      "properties": {
+        "koiTeich.light": {
+          "type": "string",
+          "enum": [
+            "tag",
+            "abend",
+            "nacht"
+          ],
+          "default": "abend",
+          "description": "Tageszeit beim Start."
+        },
+        "koiTeich.koi": {
+          "type": "integer",
+          "default": 7,
+          "minimum": 1,
+          "maximum": 14,
+          "description": "Zahl der Kois."
+        },
+        "koiTeich.rain": {
+          "type": "boolean",
+          "default": false,
+          "description": "Mit Regen starten."
+        },
+        "koiTeich.mouse": {
+          "type": "boolean",
+          "default": true,
+          "description": "Kois schwimmen zum Mauszeiger, ein Klick wirft Futter ins Wasser (Windows)."
+        },
+        "koiTeich.charset": {
+          "type": "string",
+          "enum": [
+            "ascii",
+            "blocks"
+          ],
+          "default": "ascii",
+          "description": "ASCII-Zeichen oder Blockzeichen."
+        },
+        "koiTeich.fps": {
+          "type": "number",
+          "default": 25,
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Bildrate."
+        },
+        "koiTeich.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Pfad zu Python 3.10 oder neuer. Leer: automatisch suchen."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "node scripts/bundle.js",
+    "test": "node --test test/unit.test.js",
+    "package": "npx --yes @vscode/vsce@4.1.1 package --skip-license --out koi-teich.vsix"
+  }
+}
