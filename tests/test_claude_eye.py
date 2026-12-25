@@ -15,7 +15,8 @@ except ImportError as error:
 from eye_anim.states import MOODS, Pose
 from eye_claude.layers import IRIS_COLORS, build_detail_eye
 from eye_claude.main import DetailApp, main, parse_args
-from eye_claude.renderer import CHARSETS, CellTerminal, DetailRasterizer
+from eye_claude.motifs import MOTIFS
+from eye_claude.renderer import CHARSETS, IRISES, CellTerminal, DetailRasterizer
 from eye_claude.shapes import CLAUDE_STAR, GLYPH_SHAPES
 from eye_claude.window import gaze_toward
 from test_smoke import TOKEN
@@ -43,7 +44,7 @@ class DetailRenderTest(unittest.TestCase):
 
     def test_charsets_and_iris_colors(self):
         for charset in CHARSETS:
-            for iris in IRIS_COLORS:
+            for iris in IRISES:
                 frame = DetailRasterizer(RIG, 80, 27, charset, iris).render(Pose())
                 allowed = set(GLYPH_SHAPES) if charset == "ascii" else {" ", "▀"}
                 self.assertLessEqual({chr(c) for c in np.unique(frame.chars)}, allowed)
@@ -179,6 +180,49 @@ class SpinTest(unittest.TestCase):
         self.assertEqual(app.spin, before)
 
 
+class MotifTest(unittest.TestCase):
+    def test_motifs_differ_move_and_stay_inside_the_iris(self):
+        raster = DetailRasterizer(RIG, 200, 68)
+        plain = raster.render(Pose()).bg
+        seen = []
+        for name in MOTIFS:
+            with self.subTest(motif=name), np.errstate(all="raise", under="ignore"):
+                raster.set_iris(name)
+                first = raster.render(Pose(), 0.0, 0.0).bg
+                later = raster.render(Pose(), 0.0, 1.5).bg
+                self.assertGreater((first != later).sum(), 60)
+                y, x = np.nonzero(first != plain)
+                self.assertLess(np.hypot((x - 101) / 2, y - 39).max(), 18)
+                for other in seen:
+                    self.assertGreater((first != other).sum(), 300)
+                seen.append(first)
+                for pupil in (0, 1):  # auch nach langer Laufzeit und in Extremen
+                    raster.render(Pose(gaze_x=1, gaze_y=-1, pupil=pupil), 6.0, 90000.0)
+
+    def test_pupil_reacts_without_star(self):
+        for name in ("yinyang", "drache"):
+            raster = DetailRasterizer(RIG, 200, 68, iris=name)
+            a, b = (raster.render(Pose(pupil=p)).bg for p in (0, 1))
+            self.assertGreater((a != b).sum(), 40)
+
+    def test_keys_switch_colors_and_motifs(self):
+        app = DetailApp(parse_args(["--size", "80x28", "--iris", "koi"]))
+        app.frame(0.1)
+        raster = app._raster
+        seen = []
+        for _ in MOTIFS:
+            app.handle("i")
+            seen.append(app.iris)
+            app.frame(0.1)
+        self.assertEqual(sorted(seen), sorted(MOTIFS))
+        self.assertEqual(app.iris, "koi")
+        app.handle("c")
+        self.assertEqual(app.iris, "blau")
+        app.handle("c")
+        self.assertEqual(app.iris, "grün")
+        self.assertIs(app._raster, raster)  # Wechsel ohne Neuberechnung
+
+
 class DetailTerminalTest(unittest.TestCase):
     def test_diff_reproduces_frames_without_clearing(self):
         app = DetailApp(parse_args(["--size", "100x35", "--seed", "5"]))
@@ -221,7 +265,7 @@ class DetailTerminalTest(unittest.TestCase):
 
     def test_every_key(self):
         app = DetailApp(parse_args(["--size", "80x28", "--seed", "1"]))
-        for key in ("1", "2", "3", "4", "m", " ", "h", "0", "+", "-", "c", "b", "b", "p", "p",
+        for key in ("1", "2", "3", "4", "m", " ", "h", "0", "+", "-", "c", "i", "b", "b", "p", "p",
                     "left", "right", "up", "down", "w", "a", "s", "d", "x", ""):
             app.handle(key)
             app.frame(1 / 30)

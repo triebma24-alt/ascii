@@ -22,8 +22,9 @@ except ImportError:
     raise SystemExit(3) from None
 
 from eye_claude.layers import IRIS_COLORS, VIEW, build_detail_eye
+from eye_claude.motifs import MOTIFS
 from eye_claude.renderer import (
-    CHARSETS, MIN_HEIGHT, MIN_WIDTH, CellFrame, CellTerminal, DetailRasterizer,
+    CHARSETS, IRISES, MIN_HEIGHT, MIN_WIDTH, CellFrame, CellTerminal, DetailRasterizer,
 )
 from eye_claude.window import cursor_gaze, font_aspect, open_window, prepare_window
 
@@ -48,10 +49,19 @@ class DetailApp(App):
         self.cursor = cursor_gaze
         self._manual_until = 0.0
         self.spin = 0.0
+        self.motif_time = 0.0
 
     def handle(self, key: str) -> None:
         if key == "f":
             self.follow = not self.follow
+            return
+        if key in ("c", "i"):
+            # c blättert durch die Farben, i durch die Motive.
+            names = list(IRIS_COLORS if key == "c" else MOTIFS)
+            at = names.index(self.iris) + 1 if self.iris in names else 0
+            self.iris = names[at % len(names)]
+            if self._raster is not None:
+                self._raster.set_iris(self.iris)
             return
         super().handle(key)
         if key in self.LOOK or key == "0":
@@ -65,13 +75,19 @@ class DetailApp(App):
                 self.animator.look_at(*gaze)
 
     def _status(self) -> str:
-        return f"{super()._status()}  f Maus {'an' if self.follow else 'aus'}"
+        state = "Pause" if self.paused else self.animator.mood.name
+        return (
+            f"[{state} | {self.iris}]  1-4 Stimmung  c Farbe  i Motiv  Leer Blinzeln  "
+            f"Pfeile Blick  f Maus {'an' if self.follow else 'aus'}  "
+            f"+/- Licht {self.animator.light:.0%}  b Zeichen  p Pause  q Ende"
+        )
 
     def frame(self, dt: float) -> CellFrame:
         if not self.paused:
             self._follow_cursor()
             self.pose = self.animator.update(dt)
             self.spin = (self.spin + SPIN_SPEED * dt) % math.tau
+            self.motif_time += dt
         width, height = self.fixed_size or shutil.get_terminal_size((160, 55))
         eye_w, eye_h = min(width, MAX_WIDTH), min(height - 1, MAX_HEIGHT)
         full = CellFrame.blank(max(1, width), max(1, height))
@@ -83,7 +99,7 @@ class DetailApp(App):
             raster = self._raster = DetailRasterizer(
                 self.rig, eye_w, eye_h, self.charset, self.iris, self.aspect
             )
-        eye = raster.render(self.pose, self.spin)
+        eye = raster.render(self.pose, self.spin, self.motif_time)
         x, y = (width - eye_w) // 2, (height - 1 - eye_h) // 2
         area = slice(y, y + eye_h), slice(x, x + eye_w)
         full.chars[area], full.fg[area], full.bg[area] = eye.chars, eye.fg, eye.bg
@@ -96,7 +112,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--window", action="store_true", help="eigenes Fenster öffnen (Windows)")
     parser.add_argument("--in-window", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--mood", choices=list(MOODS), default="ruhig", help="Startstimmung")
-    parser.add_argument("--iris", choices=list(IRIS_COLORS), default="blau", help="Irisfarbe")
+    parser.add_argument("--iris", choices=IRISES, default="blau", help="Irisfarbe oder Motiv")
     parser.add_argument("--charset", choices=CHARSETS, default="ascii", help="Zeichenvorrat")
     parser.add_argument("--fps", type=_fps, default=30.0, help="Bildrate (Standard: 30)")
     parser.add_argument("--size", type=_size, help="feste Größe, z. B. 200x68")

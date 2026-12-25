@@ -18,6 +18,16 @@ Stern kreisen die Zeichen um die Mitte, während seine Form stehen bleibt. Unter
 `--no-mouse` schaltet das ab. Die Helligkeiten stehen in `Lighting` in
 `src/eye_claude/layers.py`.
 
+### Iris-Motive
+
+![Yin-Yang, Koi, Galaxie, Feuer, Drache und Lotus](docs/iris-motive.png)
+
+`i` blättert durch sechs bewegte Motive, `c` durch die natürlichen Farben Blau, Grün,
+Braun und Grau. Direkt starten geht mit `--iris koi`; möglich sind `yinyang`, `koi`,
+`galaxie`, `feuer`, `drache` und `lotus`. Bei Yin-Yang weiten sich die beiden Punkte statt
+der Pupille, beim Drachen der Schlitz. Neue Motive kommen als Funktion in
+`src/eye_claude/motifs.py`.
+
 ### Als VS-Code-Extension
 
 ```powershell
@@ -128,6 +138,7 @@ python src/eye_anim/main.py --help
 | `src/eye_anim/renderer.py` | Bildaufbau und Terminal-Ausgabe |
 | `src/eye_anim/main.py` | Argumente, Tastatur, FPS-Limiter, Hauptschleife |
 | `src/eye_claude/layers.py` | Rig-Daten des Claude-Auges: Haare, Iris- und Adertextur, Stern |
+| `src/eye_claude/motifs.py` | bewegte Iris-Motive |
 | `src/eye_claude/shapes.py` | Umriss des Claude-Sterns und Formen der ASCII-Zeichen |
 | `src/eye_claude/renderer.py` | 2 x 4 Bildpunkte pro Zelle, Zeichenwahl nach Dichte und Form |
 | `src/eye_claude/window.py` | eigenes Fenster, Schrift und Größe unter Windows |

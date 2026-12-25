@@ -2,7 +2,7 @@
   "name": "claude-auge",
   "displayName": "Claude-Auge",
   "description": "Öffnet ein animiertes, hochaufgelöstes ASCII-Auge mit dem Claude-Stern als Pupille in einem eigenen Fenster.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": "triebma24-alt",
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/triebma24-alt/ascii.git" },
@@ -27,8 +27,16 @@
           "description": "Stimmung beim Start."
         },
         "claudeAuge.iris": {
-          "type": "string", "enum": ["blau", "grün", "braun", "grau"], "default": "blau",
-          "description": "Irisfarbe beim Start."
+          "type": "string", "default": "blau",
+          "enum": ["blau", "grün", "braun", "grau", "yinyang", "koi", "galaxie", "feuer", "drache", "lotus"],
+          "enumDescriptions": [
+            "Natürliche Iris in Blau", "Natürliche Iris in Grün", "Natürliche Iris in Braun",
+            "Natürliche Iris in Grau", "Drehendes Yin und Yang",
+            "Zwei Koi-Fische schwimmen um den Stern", "Spiralgalaxie mit funkelnden Sternen",
+            "Flammen lodern um den Stern", "Drachenauge mit Schlitzpupille",
+            "Lotusblüte mit drehenden Blättern"
+          ],
+          "description": "Irisfarbe oder Iris-Motiv beim Start."
         },
         "claudeAuge.charset": {
           "type": "string", "enum": ["ascii", "blocks"], "default": "ascii",

@@ -16,12 +16,14 @@ import numpy as np
 from eye_anim.renderer import TerminalRenderer
 from eye_anim.states import Pose
 from eye_claude.layers import IRIS_COLORS, VIEW, Array, DetailRig, Hairs
+from eye_claude.motifs import MOTIFS, Disc
 from eye_claude.shapes import GLYPH_SHAPES
 
 MIN_WIDTH, MIN_HEIGHT = 40, 14
 SUB_X, SUB_Y = 2, 4
 STAR_GLYPHS = "@%#&8B$MWQ0OZ*XCY1+"  # Zeichen, die im Stern um die Mitte kreisen
 CHARSETS = ("ascii", "blocks")
+IRISES = (*IRIS_COLORS, *MOTIFS)
 F = np.float32
 
 
@@ -99,7 +101,7 @@ class DetailRasterizer:
             raise ValueError(f"Mindestgröße ist {MIN_WIDTH}x{MIN_HEIGHT} Zeichen")
         self.rig, self.width, self.height = rig, width, height
         self.charset, self.aspect = charset, aspect
-        self.iris_colors = [_rgb(c) for c in IRIS_COLORS[iris]]
+        self.set_iris(iris)
 
         left, top, right, bottom = VIEW
         cell = min(width / (right - left), height * aspect / (bottom - top))
@@ -127,6 +129,12 @@ class DetailRasterizer:
         self._prepare_glyphs()
         self._brow_cache: tuple[int, tuple] | None = None
         self._skin_key: tuple | None = None
+
+    def set_iris(self, name: str) -> None:
+        """Wechselt Irisfarbe oder Motiv, ohne etwas neu zu berechnen."""
+        self.motif = MOTIFS.get(name)
+        if self.motif is None:
+            self.iris_colors = [_rgb(c) for c in IRIS_COLORS[name]]
 
     # --- Vorberechnung ------------------------------------------------------
 
@@ -190,8 +198,12 @@ class DetailRasterizer:
 
     # --- Bildaufbau -----------------------------------------------------------
 
-    def render(self, pose: Pose, spin: float = 0.0) -> CellFrame:
-        """Zeichnet ein Bild; `spin` dreht die Zeichen im Stern (Bogenmaß)."""
+    def render(self, pose: Pose, spin: float = 0.0, time: float = 0.0) -> CellFrame:
+        """Zeichnet ein Bild.
+
+        `spin` dreht die Zeichen im Stern (Bogenmaß), `time` bewegt das Iris-Motiv
+        (Sekunden).
+        """
         up, low = self._lid_edges(self.upper, self.lower, pose)
         # Haut und Haare hängen nur von Lid und Braue ab: sonst aus dem Cache.
         key = tuple(round(x * 250) for x in (pose.upper_lid, pose.lower_lid, pose.brow, pose.bag))
@@ -207,7 +219,9 @@ class DetailRasterizer:
         # Pro Bild wird nur der Ausschnitt mit dem Augapfel neu berechnet.
         rows, cols = self._box
         part = self._skin[:, rows, cols].copy()
-        star = self._draw_eyeball(part, pose, up[None, cols], low[None, cols], spin)
+        star = self._draw_eyeball(
+            part, pose, up[None, cols], low[None, cols], spin, time
+        )
         self._finish(part, self._box)
         r0, c0 = rows.start // SUB_Y, cols.start // SUB_X
         cells = self._to_cells(part, r0, c0)
@@ -305,7 +319,7 @@ class DetailRasterizer:
                 rig.iris_center[1] + pose.gaze_y * rig.travel[1])
 
     def _draw_eyeball(
-        self, box: Array, pose: Pose, up: Array, low: Array, spin: float
+        self, box: Array, pose: Pose, up: Array, low: Array, spin: float, time: float
     ) -> Array:
         """Malt den Augapfel in `box` und liefert die sichtbare Deckung des Sterns."""
         rig, colors = self.rig, self.rig.colors
@@ -348,7 +362,9 @@ class DetailRasterizer:
         dx, dy = dx[:, near[1]], dy[near[0]]
         r = np.sqrt(dx * dx + dy * dy) / rig.iris_radius
         star = np.zeros(box.shape[1:], F)
-        star[near] = self._draw_iris(ball[:, near[0], near[1]], dx, dy, r, shade[near], pose, spin)
+        star[near] = self._draw_iris(
+            ball[:, near[0], near[1]], dx, dy, r, shade[near], pose, spin, time
+        )
         star[near] *= 1 - self._draw_reflections(
             ball[:, near[0], near[1]], u[:, near[1]], v[near[0]], pose
         )
@@ -369,17 +385,37 @@ class DetailRasterizer:
 
     def _draw_iris(
         self, ball: Array, dx: Array, dy: Array, r: Array, shade: Array, pose: Pose,
-        spin: float,
+        spin: float, time: float,
     ) -> Array:
+        """Malt Iris und Pupille und liefert die Maske des Sterns."""
         rig, colors = self.rig, self.rig.colors
         _blend(ball, colors.limbus, 0.55 * _gauss(r - 1.0, 0.075))
         size = rig.star_size[0] + (rig.star_size[1] - rig.star_size[0]) * pose.pupil
-        hole = size * 1.06
+        angle = np.arctan2(dy, dx)
+        if self.motif is None:
+            iris = self._fibre_iris(dx, dy, r, angle, size * 1.06, shade)
+        else:
+            size *= self.motif.star
+            scale = 1 / rig.iris_radius
+            iris = self.motif.paint(Disc(
+                dx * scale, dy * scale, r, angle, time, pose.pupil, size * 1.06,
+                soft=1.2 * scale / self.sy,
+            ))
+            iris = np.clip(iris, 0, 1.15) * (1 - 0.72 * _step(r, 0.92, 1.0))
+            iris = iris * (0.72 + 0.28 * shade)
+        _blend_to(ball, iris, 1 - _step(r, 0.965, 1.02))
+        if not size:
+            return np.zeros_like(r)
+        return self._draw_star(ball, dx, dy, r, angle, size, spin)
 
+    def _fibre_iris(
+        self, dx: Array, dy: Array, r: Array, angle: Array, hole: float, shade: Array
+    ) -> Array:
+        """Natürliche Iris aus Fasern, Krause und dunklem Außenring."""
+        rig = self.rig
         t = np.clip((r - hole) / (1 - hole), 0, 1)
         nr, na = rig.iris_light.shape
         ti = (t * (nr - 1)).astype(int)
-        angle = np.arctan2(dy, dx)
         tj = ((angle / (2 * np.pi) + 0.5) * na).astype(int) % na
         outer, middle, inner = self.iris_colors
         tint = middle + (outer - middle) * _step(t, 0.45, 1.0)
@@ -388,9 +424,14 @@ class DetailRasterizer:
         # Licht fällt von links oben ein und sammelt sich gegenüber.
         light = light * (1.0 + 0.40 * (dx * 0.5 + dy) / rig.iris_radius)
         light = light * (1 - 0.72 * _step(r, 0.86, 1.0)) * (0.45 + 0.55 * _step(t, 0.0, 0.12))
-        _blend_to(ball, tint * light, 1 - _step(r, 0.965, 1.02))
+        return tint * light
 
-        # Die Pupille: Claude-Stern in Koralle, dunkel hinterlegt.
+    def _draw_star(
+        self, ball: Array, dx: Array, dy: Array, r: Array, angle: Array, size: float, spin: float
+    ) -> Array:
+        """Die Pupille: Claude-Stern in Koralle, dunkel hinterlegt."""
+        rig, colors = self.rig, self.rig.colors
+        hole = size * 1.06
         _blend(ball, colors.pupil, 1 - _step(r, hole - 0.05, hole + 0.02))
         n = rig.star.shape[0]
         scale = n / 2 / (size * rig.iris_radius)
@@ -421,10 +462,12 @@ class DetailRasterizer:
                 1 - _step(np.abs(py), hh - px, hh + px)
             )
 
-        window = pane(-0.225, -0.165, 0.075, 0.068)
-        bars = np.maximum(_gauss(x + 0.225, 0.009), _gauss(y + 0.165, 0.009))
+        # Über Motiven bleibt der Fensterreflex klein und zart, damit man sie gut sieht.
+        size, strength = (1.0, 1.0) if self.motif is None else (0.62, 0.55)
+        window = strength * pane(-0.225, -0.165, 0.075 * size, 0.068 * size)
+        bars = np.maximum(_gauss(x + 0.225, 0.009), _gauss(y + 0.165, 0.009)) * (size == 1)
         _blend(ball, (1.0, 1.0, 1.0), window * (1 - 0.6 * bars))
-        _blend(ball, (0.86, 0.94, 1.0), 0.75 * pane(0.255, 0.165, 0.030, 0.026))
+        _blend(ball, (0.86, 0.94, 1.0), 0.75 * strength * pane(0.255, 0.165, 0.030, 0.026))
         # Schwacher Bogen: Spiegelung der Umgebung am unteren Hornhautrand.
         r = np.sqrt(x * x + y * y) / rig.iris_radius
         _blend(ball, (0.80, 0.90, 1.0), 0.20 * _gauss(r - 0.86, 0.045) * _step(y, 0.12, 0.3))

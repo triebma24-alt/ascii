@@ -15,7 +15,8 @@ Unter macOS und Linux öffnet sich ein VS-Code-Terminal in einem eigenen Fenster
 
 Stimmung, Irisfarbe, Zeichen, Bildrate und Mausverfolgung lassen sich in den Einstellungen unter
 „Claude-Auge“ festlegen. Tasten im Fenster: `1` bis `4` Stimmung, Pfeile Blick,
-Leertaste Blinzeln, `+`/`-` Licht, `c` Irisfarbe, `b` Zeichen, `f` Maus folgen an/aus, `p` Pause, `q` Ende.
+Leertaste Blinzeln, `+`/`-` Licht, `c` Irisfarbe,
+`i` Iris-Motiv (Yin-Yang, Koi, Galaxie, Feuer, Drache, Lotus), `b` Zeichen, `f` Maus folgen an/aus, `p` Pause, `q` Ende.
 
 Das Claude-Logo ist eine Marke von Anthropic. Dies ist ein privates Projekt ohne
 Verbindung zu Anthropic.
