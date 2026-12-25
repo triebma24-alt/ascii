@@ -13,8 +13,8 @@ Es gibt zwei Versionen:
 
 ![Claude-Auge im eigenen Fenster](docs/claude-auge.png)
 
-Die Szene ist dunkel und läuft ins Schwarze aus, nur Iris und Stern leuchten in voller
-Farbe. Unter Windows folgt das Auge dem Mauszeiger auf dem ganzen Bildschirm; `f` oder
+Die Szene ist dunkel und läuft ins Schwarze aus, nur Iris und Stern leuchten. Im
+Stern kreisen die Zeichen um die Mitte, während seine Form stehen bleibt. Unter Windows folgt das Auge dem Mauszeiger auf dem ganzen Bildschirm; `f` oder
 `--no-mouse` schaltet das ab. Die Helligkeiten stehen in `Lighting` in
 `src/eye_claude/layers.py`.
 

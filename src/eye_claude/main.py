@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import shutil
 import sys
@@ -26,6 +27,7 @@ from eye_claude.renderer import (
 )
 from eye_claude.window import cursor_gaze, font_aspect, open_window, prepare_window
 
+SPIN_SPEED = 1.1  # Drehung der Zeichen im Stern, Bogenmaß pro Sekunde
 MAX_WIDTH, MAX_HEIGHT = 240, 84  # begrenzt die Rechenzeit in riesigen Fenstern
 VIEW_RATIO = (VIEW[3] - VIEW[1]) / (VIEW[2] - VIEW[0])
 
@@ -45,6 +47,7 @@ class DetailApp(App):
         self.follow = not args.no_mouse
         self.cursor = cursor_gaze
         self._manual_until = 0.0
+        self.spin = 0.0
 
     def handle(self, key: str) -> None:
         if key == "f":
@@ -68,6 +71,7 @@ class DetailApp(App):
         if not self.paused:
             self._follow_cursor()
             self.pose = self.animator.update(dt)
+            self.spin = (self.spin + SPIN_SPEED * dt) % math.tau
         width, height = self.fixed_size or shutil.get_terminal_size((160, 55))
         eye_w, eye_h = min(width, MAX_WIDTH), min(height - 1, MAX_HEIGHT)
         full = CellFrame.blank(max(1, width), max(1, height))
@@ -79,7 +83,7 @@ class DetailApp(App):
             raster = self._raster = DetailRasterizer(
                 self.rig, eye_w, eye_h, self.charset, self.iris, self.aspect
             )
-        eye = raster.render(self.pose)
+        eye = raster.render(self.pose, self.spin)
         x, y = (width - eye_w) // 2, (height - 1 - eye_h) // 2
         area = slice(y, y + eye_h), slice(x, x + eye_w)
         full.chars[area], full.fg[area], full.bg[area] = eye.chars, eye.fg, eye.bg

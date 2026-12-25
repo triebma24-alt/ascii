@@ -2,7 +2,7 @@
   "name": "claude-auge",
   "displayName": "Claude-Auge",
   "description": "Öffnet ein animiertes, hochaufgelöstes ASCII-Auge mit dem Claude-Stern als Pupille in einem eigenen Fenster.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "triebma24-alt",
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/triebma24-alt/ascii.git" },

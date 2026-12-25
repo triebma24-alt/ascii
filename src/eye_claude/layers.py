@@ -47,6 +47,7 @@ class Lighting:
     waterline: float = 0.42
     hair: float = 0.30
     iris: float = 1.35
+    star_color: float = 0.65  # Farbsättigung des Claude-Sterns, 1 = volles Koralle
 
 
 # Name: Außenring, Mitte, Krause um die Pupille

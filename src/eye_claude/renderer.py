@@ -20,6 +20,7 @@ from eye_claude.shapes import GLYPH_SHAPES
 
 MIN_WIDTH, MIN_HEIGHT = 40, 14
 SUB_X, SUB_Y = 2, 4
+STAR_GLYPHS = "@%#&8B$MWQ0OZ*XCY1+"  # Zeichen, die im Stern um die Mitte kreisen
 CHARSETS = ("ascii", "blocks")
 F = np.float32
 
@@ -161,6 +162,8 @@ class DetailRasterizer:
         distance = (u / scene.reach[0]) ** 2 + ((v + 0.06) / scene.reach[1]) ** 2
         border = _step(1.36 - np.abs(u), 0.0, 0.35)
         border = border * _step(v, -1.15, -0.85) * (1 - _step(v, 0.45, 0.72))
+        # In der Mitte gedeckelt, sonst blitzt das helle Lid beim Blinzeln auf.
+        distance = np.maximum(distance, 0.9)
         self.skin_glow = scene.skin * np.exp(-0.75 * distance) * border
         gray = self.skin_tint.mean(0, keepdims=True)
         self.skin_tint = gray + (self.skin_tint - gray) * scene.skin_color
@@ -181,11 +184,14 @@ class DetailRasterizer:
         # Senkrechte Striche passen formal fast überall; ohne Abzug wirkt Haut gestreift.
         self.glyph_bias[self.codes == ord("|")] += 0.35
         rng = np.random.default_rng(3)
+        self.star_codes = np.array([ord(c) for c in STAR_GLYPHS], np.int32)
+        self.star_random = rng.random((64, 512), F)
         self.grain = 0.7 * (rng.random((self.height, self.width, SUB_X * SUB_Y), F) - 0.5)
 
     # --- Bildaufbau -----------------------------------------------------------
 
-    def render(self, pose: Pose) -> CellFrame:
+    def render(self, pose: Pose, spin: float = 0.0) -> CellFrame:
+        """Zeichnet ein Bild; `spin` dreht die Zeichen im Stern (Bogenmaß)."""
         up, low = self._lid_edges(self.upper, self.lower, pose)
         # Haut und Haare hängen nur von Lid und Braue ab: sonst aus dem Cache.
         key = tuple(round(x * 250) for x in (pose.upper_lid, pose.lower_lid, pose.brow, pose.bag))
@@ -201,10 +207,12 @@ class DetailRasterizer:
         # Pro Bild wird nur der Ausschnitt mit dem Augapfel neu berechnet.
         rows, cols = self._box
         part = self._skin[:, rows, cols].copy()
-        self._draw_eyeball(part, pose, up[None, cols], low[None, cols])
+        star = self._draw_eyeball(part, pose, up[None, cols], low[None, cols], spin)
         self._finish(part, self._box)
         r0, c0 = rows.start // SUB_Y, cols.start // SUB_X
         cells = self._to_cells(part, r0, c0)
+        if self.charset == "ascii":
+            self._spin_star(cells, pose, star * (1 - self._lash_mask[0][self._box]), spin)
         old = self._skin_cells
         frame = CellFrame(old.chars.copy(), old.fg.copy(), old.bg.copy())
         area = slice(r0, r0 + cells.height), slice(c0, c0 + cells.width)
@@ -264,15 +272,49 @@ class DetailRasterizer:
         image *= self.skin_glow
         return image
 
-    def _draw_eyeball(self, box: Array, pose: Pose, up: Array, low: Array) -> None:
+    def _spin_star(self, cells: CellFrame, pose: Pose, star: Array, spin: float) -> None:
+        """Lässt die Zeichen im Stern um dessen Mitte kreisen; die Form bleibt stehen.
+
+        Die Zeichen sitzen auf Ringen. Jeder Ring ist in Plätze geteilt, die sich mit
+        `spin` weiterdrehen; die Zelle zeigt das Zeichen, das gerade über ihr liegt.
+        """
+        cover = star.reshape(cells.height, SUB_Y, cells.width, SUB_X).mean((1, 3))
+        y, x = np.nonzero(cover > 0.42)
+        if not len(y):
+            return
+        rows, cols = self._box
+        cx, cy = self._iris_center(pose)
+        dx = (cols.start + (x + 0.5) * SUB_X - self.ox) / self.sx - cx
+        dy = (rows.start + (y + 0.5) * SUB_Y - self.oy) / self.sy - cy
+        step = SUB_Y / self.sy  # Ringbreite: eine Zeilenhöhe
+        ring = (np.hypot(dx, dy) / step).astype(int)
+        slots = np.maximum(3, np.round(2 * np.pi * (ring + 0.5) * self.aspect / 1.5)).astype(int)
+        turn = (np.arctan2(dy, dx) - spin) / (2 * np.pi)
+        slot = np.floor(turn * slots).astype(int) % slots
+        pick = self.star_random[ring % 64, slot % 512]
+        cells.chars[y, x] = self.star_codes[(pick * len(self.star_codes)).astype(int)]
+        # Jedes Zeichen nimmt seine eigene Helligkeit mit: so ist die Drehung gut sichtbar.
+        glow = 0.62 + 0.5 * (pick * 7 % 1)
+        ink = cells.fg[y, x]
+        rgb = np.stack([ink >> 16, ink >> 8 & 255, ink & 255]) / 255 * glow
+        cells.fg[y, x] = _pack(rgb)
+
+    def _iris_center(self, pose: Pose) -> tuple[float, float]:
+        rig = self.rig
+        return (rig.iris_center[0] + pose.gaze_x * rig.travel[0],
+                rig.iris_center[1] + pose.gaze_y * rig.travel[1])
+
+    def _draw_eyeball(
+        self, box: Array, pose: Pose, up: Array, low: Array, spin: float
+    ) -> Array:
+        """Malt den Augapfel in `box` und liefert die sichtbare Deckung des Sterns."""
         rig, colors = self.rig, self.rig.colors
         rows, cols = self._box
         u, v = self.u[None, cols], self.v[rows]
         px = 1 / self.sy
 
         gx, gy = pose.gaze_x, pose.gaze_y
-        cx = rig.iris_center[0] + gx * rig.travel[0]
-        cy = rig.iris_center[1] + gy * rig.travel[1]
+        cx, cy = self._iris_center(pose)
         dx = (u - cx) / (1 - 0.13 * gx * gx)
         dy = (v - cy) / (1 - 0.08 * gy * gy)
 
@@ -305,12 +347,16 @@ class DetailRasterizer:
         )
         dx, dy = dx[:, near[1]], dy[near[0]]
         r = np.sqrt(dx * dx + dy * dy) / rig.iris_radius
-        self._draw_iris(ball[:, near[0], near[1]], dx, dy, r, shade[near], pose)
-        self._draw_reflections(ball[:, near[0], near[1]], u[:, near[1]], v[near[0]], pose)
+        star = np.zeros(box.shape[1:], F)
+        star[near] = self._draw_iris(ball[:, near[0], near[1]], dx, dy, r, shade[near], pose, spin)
+        star[near] *= 1 - self._draw_reflections(
+            ball[:, near[0], near[1]], u[:, near[1]], v[near[0]], pose
+        )
         film = _gauss(v - low + 0.018, 0.010) * (0.35 + 0.65 * (np.sin(u * 31) > 0.2))
         _blend(ball, (0.62, 0.66, 0.72), 0.45 * film * _step(low - up, 0.05, 0.15))
 
-        _blend_to(box, ball, _step(depth, 0.0, 1.5 * px) * _step(low - v, 0.0, 1.5 * px))
+        visible = _step(depth, 0.0, 1.5 * px) * _step(low - v, 0.0, 1.5 * px)
+        _blend_to(box, ball, visible)
 
         # Wasserlinie: feuchter Rand des Unterlids. Darüber der dunkle Wimpernkranz.
         rim = _step(v - low, -px, px) * (1 - _step(v - low, 0.026, 0.044))
@@ -319,10 +365,12 @@ class DetailRasterizer:
         _blend(box, _rgb(colors.waterline) * rig.lighting.waterline, 0.85 * rim)
         liner = _gauss(depth + 0.004, 0.017) * _step(u, -0.95, -0.6)
         _blend(box, self.hair_color, 0.92 * liner)
+        return star * visible * (1 - liner)
 
     def _draw_iris(
-        self, ball: Array, dx: Array, dy: Array, r: Array, shade: Array, pose: Pose
-    ) -> None:
+        self, ball: Array, dx: Array, dy: Array, r: Array, shade: Array, pose: Pose,
+        spin: float,
+    ) -> Array:
         rig, colors = self.rig, self.rig.colors
         _blend(ball, colors.limbus, 0.55 * _gauss(r - 1.0, 0.075))
         size = rig.star_size[0] + (rig.star_size[1] - rig.star_size[0]) * pose.pupil
@@ -331,7 +379,8 @@ class DetailRasterizer:
         t = np.clip((r - hole) / (1 - hole), 0, 1)
         nr, na = rig.iris_light.shape
         ti = (t * (nr - 1)).astype(int)
-        tj = ((np.arctan2(dy, dx) / (2 * np.pi) + 0.5) * na).astype(int) % na
+        angle = np.arctan2(dy, dx)
+        tj = ((angle / (2 * np.pi) + 0.5) * na).astype(int) % na
         outer, middle, inner = self.iris_colors
         tint = middle + (outer - middle) * _step(t, 0.45, 1.0)
         tint += (inner - tint) * rig.iris_warm[ti, tj]
@@ -349,10 +398,17 @@ class DetailRasterizer:
         valid = (si >= 0) & (si < n) & (sj >= 0) & (sj < n)
         mask = rig.star[si.clip(0, n - 1), sj.clip(0, n - 1)] * valid
         glow = np.clip(1 - r / size, 0, 1)
-        star = _rgb(colors.star) * 1.08
-        _blend_to(ball, star + (_rgb(colors.star_core) - star) * glow * 0.8, mask)
+        star = _rgb(colors.star) * 1.2
+        star = star + (_rgb(colors.star_core) - star) * glow * 0.8
+        gray = star.mean(0, keepdims=True)
+        star = gray + (star - gray) * rig.lighting.star_color
+        # Ein sanfter Lichtwirbel dreht sich mit den Zeichen.
+        star *= 0.88 + 0.16 * np.sin(3 * (angle - spin) + 5 * r)
+        _blend_to(ball, star, mask)
+        return mask
 
-    def _draw_reflections(self, ball: Array, u: Array, v: Array, pose: Pose) -> None:
+    def _draw_reflections(self, ball: Array, u: Array, v: Array, pose: Pose) -> Array:
+        """Malt die Hornhautreflexe und liefert, wie stark sie das Auge verdecken."""
         rig = self.rig
         # Hornhautreflexe folgen dem Blick schwächer und rutschen beim Lidschluss.
         x = u - rig.iris_center[0] - pose.gaze_x * rig.travel[0] * 0.8 - pose.glint_x
@@ -372,6 +428,7 @@ class DetailRasterizer:
         # Schwacher Bogen: Spiegelung der Umgebung am unteren Hornhautrand.
         r = np.sqrt(x * x + y * y) / rig.iris_radius
         _blend(ball, (0.80, 0.90, 1.0), 0.20 * _gauss(r - 0.86, 0.045) * _step(y, 0.12, 0.3))
+        return window
 
     # --- Haare ----------------------------------------------------------------
 

@@ -24,9 +24,10 @@ RIG = build_detail_eye()
 
 
 def coral(frame):
-    """Zellen in der Farbe des Claude-Sterns, kräftiger als Haut und Schleimhaut."""
+    """Zellen in der gedämpften Farbe des Claude-Sterns, viel heller als Haut."""
     r, g, b = frame.fg >> 16, frame.fg >> 8 & 255, frame.fg & 255
-    return (r > 180) & (g > r * 0.45) & (g < r * 0.66) & (b < r * 0.48)
+    lit = frame.bg >> 16 > 55  # Haut und geschlossenes Lid sind viel dunkler
+    return lit & (r > 110) & (g > r * 0.58) & (g < r * 0.80) & (b > r * 0.45) & (b < r * 0.74)
 
 
 class DetailRenderTest(unittest.TestCase):
@@ -143,6 +144,39 @@ class StarPupilTest(unittest.TestCase):
         self.assertGreater(self.star_box(Pose(gaze_x=0.6))[1][1], center[1] + 10)
         closed = coral(DetailRasterizer(RIG, 200, 68).render(Pose(upper_lid=1, lower_lid=1)))
         self.assertLess(closed[24:46, 60:140].sum(), small * 0.1)
+
+
+class SpinTest(unittest.TestCase):
+    def setUp(self):
+        self.raster = DetailRasterizer(RIG, 200, 68)
+
+    def test_characters_circle_but_shape_stays(self):
+        a, b = (self.raster.render(Pose(), spin) for spin in (0.0, 0.5))
+        changed = np.argwhere(a.chars != b.chars)
+        self.assertGreater(len(changed), 60)
+        # Nur im Stern: alles liegt nah an der Irismitte (Zelle 101, 39).
+        away = np.hypot((changed[:, 1] - 101) / 2, changed[:, 0] - 39)
+        self.assertLess(away.max(), 12)
+
+        def shape(frame):
+            return (frame.bg >> 16)[26:52, 80:124] > 50
+
+        self.assertGreater((shape(a) == shape(b)).mean(), 0.97)
+
+    def test_full_turn_returns_to_start(self):
+        a, b = (self.raster.render(Pose(), spin) for spin in (0.1, 0.1 + 2 * np.pi))
+        self.assertGreater((a.chars == b.chars).mean(), 0.999)
+
+    def test_app_spins_and_pause_stops(self):
+        app = DetailApp(parse_args(["--size", "60x20", "--seed", "1"]))
+        app.frame(0.1)
+        before = app.spin
+        app.frame(0.1)
+        self.assertGreater(app.spin, before)
+        app.handle("p")
+        before = app.spin
+        app.frame(0.1)
+        self.assertEqual(app.spin, before)
 
 
 class DetailTerminalTest(unittest.TestCase):
